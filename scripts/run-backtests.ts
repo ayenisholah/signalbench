@@ -39,7 +39,17 @@ for (const m of MARKETS) {
   candles[m.asset] = cache.candles;
 }
 
-const config: BacktestConfig = { ...DEFAULT_CONFIG, weights: Object.fromEntries(MARKETS.map((m) => [m.asset, m.weight])) };
+const config: BacktestConfig = {
+  ...DEFAULT_CONFIG,
+  weights: Object.fromEntries(MARKETS.map((m) => [m.asset, m.weight])),
+  // Optional overrides, applied to every run so baselines stay comparable.
+  ...(process.env.SB_FEE_BPS !== undefined && { feeBps: Number(process.env.SB_FEE_BPS) }),
+  ...(process.env.SB_REFERENCE && { referencePrice: process.env.SB_REFERENCE as BacktestConfig["referencePrice"] }),
+  ...(process.env.SB_EXIT_MODE && { exitMode: process.env.SB_EXIT_MODE as BacktestConfig["exitMode"] }),
+};
+if (!Number.isFinite(config.feeBps) || config.feeBps < 0) throw new Error(`SB_FEE_BPS must be a number >= 0`);
+if (!["close", "mid", undefined].includes(config.referencePrice)) throw new Error(`SB_REFERENCE must be close or mid`);
+if (!["hold", "interval", undefined].includes(config.exitMode)) throw new Error(`SB_EXIT_MODE must be hold or interval`);
 const anchors = tradableAnchors(candles, config);
 
 const strategies: Strategy[] = [buyAndHold, smaCross(6, 42), coinFlip(42)];

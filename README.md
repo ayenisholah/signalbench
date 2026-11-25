@@ -148,6 +148,14 @@ SB_SIGNALS_NAME="My model" npm run backtest
 
 The run appears on the dashboard next to the baselines.
 
+Some signal providers specify different execution rules. These overrides apply to every run, baselines included, so the comparison stays like for like:
+
+| Variable       | Default | Effect                                                                                                |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| `SB_FEE_BPS`   | `5`     | Fee on filled notional, in basis points                                                               |
+| `SB_REFERENCE` | `close` | `mid` offsets the limit from the last closed bar's (high + low) / 2 instead of its close              |
+| `SB_EXIT_MODE` | `hold`  | `interval` closes every position at the next anchor's reference price, so each signal is one 4h trade |
+
 ## Deployment
 
 The app runs on ECS Fargate (arm64) in eu-north-1, behind an ALB with TLS. GitHub Actions run CI on pull requests. Every push to `main` deploys,

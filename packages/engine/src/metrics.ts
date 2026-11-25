@@ -117,8 +117,11 @@ export function computeMetrics(result: BacktestResult, from: UnixSeconds = -Infi
   const daily = periodReturns(dailyEquity(eq));
   const dd = maxDrawdown(eq);
 
-  const orders = result.orders.filter((o) => o.placedAt >= first.t && o.placedAt <= last.t);
-  const filled = orders.filter((o) => o.status === "filled");
+  const allOrders = result.orders.filter((o) => o.placedAt >= first.t && o.placedAt <= last.t);
+  // Timed exits always fill at the reference, so fill rate only counts resting limit orders.
+  const orders = allOrders.filter((o) => o.kind !== "exit");
+  const filled = allOrders.filter((o) => o.status === "filled");
+  const filledLimits = orders.filter((o) => o.status === "filled");
   const trades = result.trades.filter((t) => t.closedAt >= first.t && t.closedAt <= last.t);
   const wins = trades.filter((t) => t.pnl > 0).length;
   const notional = filled.reduce((s, o) => s + o.qty * o.limit, 0);
@@ -139,7 +142,7 @@ export function computeMetrics(result: BacktestResult, from: UnixSeconds = -Infi
     trades: trades.length,
     winRate: trades.length ? wins / trades.length : 0,
     ordersPlaced: orders.length,
-    fillRate: orders.length ? filled.length / orders.length : 0,
+    fillRate: orders.length ? filledLimits.length / orders.length : 0,
     turnover: meanEquity > 0 ? notional / meanEquity : 0,
     exposure: mean(exp.map((e) => e.gross)),
     fees: filled.reduce((s, o) => s + (o.fee ?? 0), 0),

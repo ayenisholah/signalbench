@@ -88,6 +88,50 @@ describe("runBacktest", () => {
     expect(last.equity).toBeGreaterThan(0);
   });
 
+  it("prices off the bar mid and exits after one interval (worked by hand)", () => {
+    // Bar 2700 closes at 101 but its mid is (102 + 98) / 2 = 100, so the buy limit is 99.98, not 100.98.
+    // Bar 3600 trades to 99, filling 10 units at 99.98; cash 1000 - 999.8 = 0.2.
+    // At 7200 the timed exit sells all 10 at bar 6300's mid, (106 + 104) / 2 = 105: cash 1050.2, PnL 50.2.
+    const c: Candle[] = [];
+    for (let t = 0; t <= 9900; t += 900) c.push(bar(t, 100, 101, 99, 100));
+    c[3] = bar(2700, 100, 102, 98, 101);
+    c[7] = bar(6300, 100, 106, 104, 105);
+    const signals = [
+      { t: 0, asset: "X", target: 1 },
+      { t: 3601, asset: "X", target: 0 },
+    ];
+    const r = runBacktest({ X: c }, signals, smallConfig({ feeBps: 0, referencePrice: "mid", exitMode: "interval" }));
+
+    expect(r.orders).toHaveLength(2);
+    expect(r.orders[0]).toMatchObject({ side: "buy", placedAt: 3600, reference: 100, status: "filled" });
+    expect(r.orders[0]!.limit).toBeCloseTo(99.98, 10);
+    expect(r.orders[1]).toMatchObject({ side: "sell", kind: "exit", placedAt: 7200, reference: 105, status: "filled", filledAt: 7200 });
+    expect(r.trades).toHaveLength(1);
+    expect(r.trades[0]!.pnl).toBeCloseTo(50.2, 9);
+    expect(r.equity.at(-1)!.equity).toBeCloseTo(1050.2, 9);
+
+    const m = computeMetrics(r);
+    expect(m.fillRate).toBe(1);
+    expect(m.ordersPlaced).toBe(1);
+  });
+
+  it("closes and re-enters each interval under exitMode interval even if the target is unchanged", () => {
+    const c: Candle[] = [];
+    for (let t = 0; t <= 9900; t += 900) c.push(bar(t, 100, 101, 99, 100));
+    const r = runBacktest({ X: c }, [{ t: 0, asset: "X", target: 1 }], smallConfig({ exitMode: "interval" }));
+    expect(r.orders.map((o) => [o.placedAt, o.kind ?? "entry", o.side])).toEqual([
+      [3600, "entry", "buy"],
+      [7200, "exit", "sell"],
+      [7200, "entry", "buy"],
+    ]);
+    expect(r.trades).toHaveLength(1);
+    const m = computeMetrics(r);
+    expect(m.fees).toBeCloseTo(
+      r.orders.reduce((s, o) => s + (o.fee ?? 0), 0),
+      9,
+    );
+  });
+
   it("runs sleeves independently with their weights", () => {
     const a: Candle[] = [];
     const b: Candle[] = [];

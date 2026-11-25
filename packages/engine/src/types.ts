@@ -52,6 +52,18 @@ export interface BacktestConfig {
   fillRule: FillRule;
   /** Orders smaller than this fraction of sleeve equity are skipped. */
   minTradeFraction: number;
+  /**
+   * Price the limit is offset from. "close" (default) is the last closed bar's
+   * close; "mid" is that bar's (high + low) / 2, the nearest stand-in for a
+   * bid/ask mid that OHLC data allows.
+   */
+  referencePrice?: "close" | "mid";
+  /**
+   * "hold" (default) keeps a position until the target changes. "interval"
+   * closes every position at the next anchor's reference price, so each
+   * signal is a separate trade lasting at most one interval.
+   */
+  exitMode?: "hold" | "interval";
 }
 
 export const DEFAULT_CONFIG: BacktestConfig = {
@@ -78,6 +90,8 @@ export interface Order {
   limit: number;
   qty: number;
   status: OrderStatus;
+  /** "exit" marks a timed close under exitMode "interval": filled at the reference, not a resting limit. */
+  kind?: "entry" | "exit";
   /** Open time of the bar that filled it. */
   filledAt?: UnixSeconds;
   fee?: number;

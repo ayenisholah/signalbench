@@ -40,6 +40,12 @@ export function lastCloseAt(candles: readonly Candle[], t: UnixSeconds, step: nu
   return i >= 0 ? candles[i]!.c : undefined;
 }
 
+/** (high + low) / 2 of the latest bar fully closed by `t`. Returns undefined if none has. */
+export function lastMidAt(candles: readonly Candle[], t: UnixSeconds, step: number): number | undefined {
+  const i = lowerBound(candles, t - step + 1) - 1;
+  return i >= 0 ? (candles[i]!.h + candles[i]!.l) / 2 : undefined;
+}
+
 /** Bars whose open time falls in [from, to). */
 export function barsInWindow(candles: readonly Candle[], from: UnixSeconds, to: UnixSeconds): Candle[] {
   const i = lowerBound(candles, from);

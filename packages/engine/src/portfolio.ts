@@ -1,5 +1,5 @@
 import { limitPrice, simulateLimitOrder } from "./fill-model";
-import { anchorsBetween, barsInWindow, lastCloseAt } from "./schedule";
+import { anchorsBetween, barsInWindow, lastCloseAt, lastMidAt } from "./schedule";
 import type { BacktestConfig, BacktestResult, Candle, EquityPoint, Order, Signal, Trade, UnixSeconds } from "./types";
 
 interface OpenTrade {
@@ -161,9 +161,30 @@ export function runBacktest(candles: Record<string, readonly Candle[]>, signals:
       }
       cursor.set(s.asset, i);
 
-      const ref = lastCloseAt(candles[s.asset]!, T, cfg.candleSeconds);
-      const sleeveEq = point.sleeves[s.asset]!;
-      if (ref === undefined || sleeveEq <= 0) continue;
+      const ref = (cfg.referencePrice === "mid" ? lastMidAt : lastCloseAt)(candles[s.asset]!, T, cfg.candleSeconds);
+      if (ref === undefined) continue;
+
+      if (cfg.exitMode === "interval" && s.qty !== 0) {
+        const exitDelta = -s.qty;
+        const fee = (Math.abs(exitDelta) * ref * cfg.feeBps) / 10_000;
+        s.cash -= exitDelta * ref + fee;
+        trades.push(...bookFill(s, exitDelta, ref, fee, T));
+        orders.push({
+          asset: s.asset,
+          side: exitDelta > 0 ? "buy" : "sell",
+          kind: "exit",
+          placedAt: T,
+          reference: ref,
+          limit: ref,
+          qty: Math.abs(exitDelta),
+          status: "filled",
+          filledAt: T,
+          fee,
+        });
+      }
+
+      const sleeveEq = cfg.exitMode === "interval" ? s.cash + s.qty * ref : point.sleeves[s.asset]!;
+      if (sleeveEq <= 0) continue;
 
       const desired = (target.get(s.asset)! * sleeveEq) / ref;
       const delta = desired - s.qty;
